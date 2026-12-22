@@ -1,0 +1,47 @@
+name: Unpack and build yhovoSU
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source and inspect
+        run: |
+          set -e
+          if [ -f yhovoSU-source.zip ]; then unzip -o yhovoSU-source.zip; rm yhovoSU-source.zip; fi
+          echo "=== top level ==="
+          ls -la
+          echo "=== build.yml ==="
+          cat .github/workflows/build.yml || true
+          echo "=== gradle files ==="
+          find . -maxdepth 4 \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -not -path './.git/*' | sort
+      - name: Commit unpacked source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':(exclude).github'
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "Upload yhovoSU source"; git push; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build APK
+        run: |
+          set -e
+          GRADLEW=$(find . -maxdepth 4 -name gradlew -not -path './.git/*' | awk -F/ '{print NF, $0}' | sort -n | head -1 | cut -d' ' -f2-)
+          echo "gradlew: $GRADLEW"
+          cd "$(dirname "$GRADLEW")"
+          chmod +x gradlew
+          ./gradlew assembleDebug -PKSU_PACKAGE_NAME=com.yhovo.su -PKSU_NAME=yhovoSU --stacktrace
+          find . -name '*.apk' -print
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yhovoSU-apk
+          path: '**/*.apk'
+          if-no-files-found: error
